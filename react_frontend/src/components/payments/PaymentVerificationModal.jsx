@@ -149,7 +149,7 @@ const PaymentVerificationModal = ({ payment, onClose, onVerify }) => {
                 <div className="flex-1">
                   <p className="text-xs text-gray-600 dark:text-gray-300 mb-0.5">Customer</p>
                   <p className="font-semibold text-gray-800 dark:text-gray-100 text-sm">
-                    {payment.sale.customer.name}
+                    {payment.sale.customer.name || payment.sale.customer.contact}
                   </p>
                 </div>
               </div>

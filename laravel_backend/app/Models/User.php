@@ -20,6 +20,7 @@ class User extends Authenticatable
     const ROLE_SUPER_ADMIN = 'super_admin';
     const ROLE_ADMIN = 'admin';
     const ROLE_STAFF = 'staff';
+    
 
     const ROLES = [
         self::ROLE_SUPER_ADMIN,

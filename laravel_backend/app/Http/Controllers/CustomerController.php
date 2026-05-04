@@ -86,6 +86,11 @@ class CustomerController extends Controller
             'phone.regex' => 'Phone must be in format: +63 followed by 10 digits (e.g., +63 912 345 6789) or 09 followed by 9 digits (e.g., 09171234567).',
         ]);
 
+        // If no business name provided, fall back to contact person name
+        if (empty(trim($validated['name'] ?? ''))) {
+            $validated['name'] = $validated['contact'];
+        }
+
         $customer = $this->customerService->createCustomer($validated);
 
         $this->logAudit('CREATE', 'Customer', "Created customer: {$customer->name}", [
@@ -183,6 +188,11 @@ class CustomerController extends Controller
                 $label = $fieldLabels[$field] ?? ucfirst($field);
                 $changes[] = "{$label}: \"{$oldValue}\" → \"{$newValue}\"";
             }
+        }
+
+        // If no business name provided, fall back to contact person name
+        if (empty(trim($validated['name'] ?? ''))) {
+            $validated['name'] = $validated['contact'];
         }
 
         $customer = $this->customerService->updateCustomer($customer, $validated);

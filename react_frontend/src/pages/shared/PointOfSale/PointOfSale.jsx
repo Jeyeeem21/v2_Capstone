@@ -278,10 +278,15 @@ const PointOfSale = () => {
   const [paymentMethod, setPaymentMethod] = useState('cash');
   const [isStaggered, setIsStaggered] = useState(false);
   const [installmentPlan, setInstallmentPlan] = useState([]);
+  const [customerConfirmed, setCustomerConfirmed] = useState(false);
   const [showInstallmentModal, setShowInstallmentModal] = useState(false);
   const [shakeInstallmentModal, setShakeInstallmentModal] = useState(false);
   const installmentSetupRef = useRef(null);
   const [showVoidModal, setShowVoidModal] = useState(false);
+  const [showVoidRestockModal, setShowVoidRestockModal] = useState(false);
+  const [voidedTxnForRestock, setVoidedTxnForRestock] = useState(null);
+  const [voidRestockQuantities, setVoidRestockQuantities] = useState({});
+  const [voidRestockNotes, setVoidRestockNotes] = useState('');
   const [showSaleCompleteModal, setShowSaleCompleteModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showCustomerModal, setShowCustomerModal] = useState(false);
@@ -319,6 +324,7 @@ const PointOfSale = () => {
   const [voidSearch, setVoidSearch] = useState('');
   const [selectedVoidTxn, setSelectedVoidTxn] = useState(null);
   const [voidReason, setVoidReason] = useState('');
+  const [voidNote, setVoidNote] = useState('');
   const [voidPassword, setVoidPassword] = useState('');
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -488,7 +494,7 @@ const PointOfSale = () => {
   const customerOptions = useMemo(() => {
     const opts = (customersRaw || [])
       .filter(c => c.status === 'Active')
-      .map(c => ({ value: String(c.id), label: c.name, email: c.email || '' }));
+      .map(c => ({ value: String(c.id), label: c.name || c.contact || c.email || String(c.id), email: c.email || '' }));
     return [{ value: '', label: 'Select a customer...', email: '' }, ...opts];
   }, [customersRaw]);
 
@@ -537,7 +543,7 @@ const PointOfSale = () => {
     setCustomerError('');
     if (val) {
       // Check if typed name matches existing customer
-      const match = (customersRaw || []).find(c => c.name.toLowerCase() === val.toLowerCase());
+      const match = (customersRaw || []).find(c => (c.name || c.contact || '').toLowerCase() === val.toLowerCase());
       if (match) {
         setSelectedCustomerId(String(match.id));
         setNewCustomerName('');
@@ -673,6 +679,7 @@ const PointOfSale = () => {
     setShowVoidModal(true);
     setSelectedVoidTxn(null);
     setVoidReason('');
+    setVoidNote('');
     setVoidPassword('');
     setVoidSearch('');
   };
@@ -681,7 +688,7 @@ const PointOfSale = () => {
     if (!selectedVoidTxn || !voidReason.trim() || !voidPassword.trim() || saving) return;
     setSaving(true);
     try {
-      const payload = { reason: voidReason, admin_password: voidPassword };
+      const payload = { reason: voidReason, note: voidNote.trim() || null, admin_password: voidPassword };
       const response = await apiClient.post(`/sales/${selectedVoidTxn.saleId}/void`, payload);
       if (response.success) {
         // Optimistic: mark as voided instantly
@@ -690,10 +697,22 @@ const PointOfSale = () => {
         invalidateCache('/products');
         refetchSales();
         refetchProducts();
-        toast.success('Transaction Voided', `${selectedVoidTxn.id} voided × refund processed`);
+        toast.success('Transaction Voided', `${selectedVoidTxn.id} voided — choose items to restock`);
+        // Pre-select all items at full quantity for the restock step
+        const voidedSale = response.data;
+        const initialQtys = {};
+        (voidedSale?.items || selectedVoidTxn.itemsList || []).forEach(item => {
+          if (!item.restocked) initialQtys[item.id] = item.quantity;
+        });
+        setVoidedTxnForRestock(voidedSale || { ...selectedVoidTxn, id: selectedVoidTxn.saleId, order_id: selectedVoidTxn.id, items: selectedVoidTxn.itemsList });
+        setVoidRestockQuantities(initialQtys);
+        setVoidRestockNotes('');
         setShowVoidModal(false);
         setSelectedVoidTxn(null);
         setVoidReason('');
+        setVoidNote('');
+        setVoidPassword('');
+        setShowVoidRestockModal(true);
       } else {
         throw response;
       }
@@ -704,8 +723,50 @@ const PointOfSale = () => {
     }
   };
 
-  const filteredVoidTxns = recentTransactions.filter(t => 
-    (t.id.toLowerCase().includes(voidSearch.toLowerCase()) || 
+  const skipVoidRestock = () => {
+    setShowVoidRestockModal(false);
+    setVoidedTxnForRestock(null);
+    setVoidRestockQuantities({});
+    setVoidRestockNotes('');
+  };
+
+  const confirmVoidRestock = async () => {
+    if (saving || !voidedTxnForRestock) return;
+    const selectedEntries = Object.entries(voidRestockQuantities).filter(([, qty]) => qty > 0);
+    if (selectedEntries.length === 0) {
+      skipVoidRestock();
+      return;
+    }
+    setSaving(true);
+    try {
+      const items = selectedEntries.map(([id, quantity]) => ({ id: parseInt(id), quantity }));
+      const response = await apiClient.post(`/sales/${voidedTxnForRestock.id}/restock`, {
+        items,
+        notes: voidRestockNotes.trim() || null,
+      });
+      if (response.success) {
+        invalidateCache('/sales');
+        invalidateCache('/products');
+        invalidateCache('/stock-logs');
+        refetchSales();
+        refetchProducts();
+        toast.success('Items Restocked', `${items.length} item(s) returned to inventory`);
+        setShowVoidRestockModal(false);
+        setVoidedTxnForRestock(null);
+        setVoidRestockQuantities({});
+        setVoidRestockNotes('');
+      } else {
+        throw response;
+      }
+    } catch (error) {
+      toast.error('Restock Failed', error.message || 'Failed to restock items');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const filteredVoidTxns = recentTransactions.filter(t =>
+    (t.id.toLowerCase().includes(voidSearch.toLowerCase()) ||
     t.time.toLowerCase().includes(voidSearch.toLowerCase())) &&
     t.status === 'completed'
   );
@@ -805,6 +866,7 @@ const PointOfSale = () => {
     }
 
     setCustomerError('');
+    setCustomerConfirmed(true);
     setShowCustomerModal(false);
 
     // If OpenRoute is OFF, delivery, and no price per sack set → skip payment modal,
@@ -852,7 +914,7 @@ const PointOfSale = () => {
           setForDelivery(false); setDeliveryAddress(''); setDistanceKm('');
           setManualPricePerSack('');
           setSelectedCoords(null); setEstimatedDuration(null); setAddressSuggestions([]);
-          setIsStaggered(false); setInstallmentPlan([]);
+          setIsStaggered(false); setInstallmentPlan([]); setCustomerConfirmed(false);
           invalidateCache('/sales'); invalidateCache('/products');
           refetchSales(); refetchProducts();
           if (newCustomerName) { invalidateCache('/customers'); refetchCustomers(); }
@@ -1226,7 +1288,7 @@ const PointOfSale = () => {
         setForDelivery(false); setDeliveryAddress(''); setDistanceKm('');
         setManualPricePerSack('');
         setSelectedCoords(null); setEstimatedDuration(null); setAddressSuggestions([]);
-        setIsStaggered(false); setInstallmentPlan([]);
+        setIsStaggered(false); setInstallmentPlan([]); setCustomerConfirmed(false);
         invalidateCache('/sales'); invalidateCache('/products');
         refetchSales(); refetchProducts();
         if (newCustomerName) { invalidateCache('/customers'); refetchCustomers(); }
@@ -1936,7 +1998,7 @@ const PointOfSale = () => {
               {/* Footer */}
               <div className="p-3 flex gap-3 shrink-0 border-t-2 border-primary-100 dark:border-primary-800">
                 <button
-                  onClick={() => setShowCustomerModal(false)}
+                  onClick={() => { setShowCustomerModal(false); setCustomerConfirmed(false); }}
                   className="flex-1 py-2.5 rounded-lg text-sm font-semibold border-2 border-primary-200 dark:border-primary-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all"
                 >
                   Cancel
@@ -2699,6 +2761,14 @@ const PointOfSale = () => {
                       className="w-full px-3 py-2 text-sm border-2 border-red-200 dark:border-red-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 resize-none bg-white dark:bg-gray-700 dark:text-gray-100"
                       rows={2}
                     />
+                    <p className="text-xs font-bold text-red-700 dark:text-red-300 mt-3 mb-1.5 uppercase tracking-wide">Notes / Payment Memo <span className="text-red-400 font-normal normal-case">(optional)</span></p>
+                    <textarea
+                      value={voidNote}
+                      onChange={(e) => setVoidNote(e.target.value)}
+                      placeholder="e.g. Replaced with new order, Paid in cash, Exchanged item..."
+                      className="w-full px-3 py-2 text-sm border-2 border-red-200 dark:border-red-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 resize-none bg-white dark:bg-gray-700 dark:text-gray-100"
+                      rows={2}
+                    />
                     <div className="flex items-center justify-between mt-2 text-xs text-red-600 dark:text-red-400">
                       <span>Refund amount:</span>
                       <span className="font-bold text-base">₱{selectedVoidTxn.total.toLocaleString()}</span>
@@ -2741,6 +2811,140 @@ const PointOfSale = () => {
                   className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold text-white bg-red-500 hover:bg-red-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
                 >
                   <RotateCcw size={14} /> Confirm Void & Refund
+                </button>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* Void Restock Modal — Step 2 after void */}
+      {showVoidRestockModal && voidedTxnForRestock && (
+        <>
+          <div className="fixed inset-0 bg-black/60 z-[60]" />
+          <div className="fixed inset-0 flex items-center justify-center z-[60] p-4">
+            <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden border-2 border-green-300 dark:border-green-700">
+              {/* Header */}
+              <div className="p-5 bg-gradient-to-r from-green-500 to-emerald-600 text-white shrink-0">
+                <h3 className="text-lg font-bold flex items-center gap-2">
+                  <Package size={20} /> Restock Items — {voidedTxnForRestock.transaction_id || voidedTxnForRestock.order_id || ''}
+                </h3>
+                <p className="text-sm text-white/80 mt-1">Voided. Choose which items to return to inventory. Skip any that are damaged or unsellable.</p>
+              </div>
+
+              <div className="p-5 flex-1 overflow-y-auto space-y-4">
+                <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-700 rounded-lg p-3">
+                  <p className="text-xs text-blue-800 dark:text-blue-300">
+                    <span className="font-semibold">Note:</span> Check items in good condition and set the quantity to restock. Unchecked items will be logged as not restocked.
+                  </p>
+                </div>
+
+                {/* Items Table */}
+                <div className="rounded-xl border-2 border-primary-200 dark:border-primary-700 overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="bg-primary-50 dark:bg-primary-900/20">
+                      <tr>
+                        <th className="px-3 py-2 w-10">
+                          <input
+                            type="checkbox"
+                            checked={
+                              (voidedTxnForRestock.items || []).filter(i => !i.restocked).length > 0 &&
+                              (voidedTxnForRestock.items || []).filter(i => !i.restocked).every(i => (voidRestockQuantities[i.id] ?? 0) > 0)
+                            }
+                            onChange={(e) => {
+                              const newQtys = { ...voidRestockQuantities };
+                              (voidedTxnForRestock.items || []).filter(i => !i.restocked).forEach(i => {
+                                newQtys[i.id] = e.target.checked ? i.quantity : 0;
+                              });
+                              setVoidRestockQuantities(newQtys);
+                            }}
+                            className="rounded border-gray-300 dark:border-gray-600 text-green-500 focus:ring-green-500"
+                          />
+                        </th>
+                        <th className="text-left px-3 py-2 text-xs font-semibold text-gray-600 dark:text-gray-300">Product</th>
+                        <th className="text-center px-3 py-2 text-xs font-semibold text-gray-600 dark:text-gray-300">Sold Qty</th>
+                        <th className="text-center px-3 py-2 text-xs font-semibold text-gray-600 dark:text-gray-300">Restock Qty</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+                      {(voidedTxnForRestock.items || []).map((item) => {
+                        const qty = voidRestockQuantities[item.id] ?? 0;
+                        const isChecked = !item.restocked && qty > 0;
+                        return (
+                          <tr key={item.id} className={item.restocked ? 'bg-green-50/50 dark:bg-green-900/10' : 'dark:bg-gray-700/50'}>
+                            <td className="px-3 py-2">
+                              {item.restocked ? (
+                                <CheckCircle size={16} className="text-green-500" />
+                              ) : (
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={(e) => setVoidRestockQuantities(prev => ({ ...prev, [item.id]: e.target.checked ? item.quantity : 0 }))}
+                                  className="rounded border-gray-300 dark:border-gray-600 text-green-500 focus:ring-green-500"
+                                />
+                              )}
+                            </td>
+                            <td className="px-3 py-2">
+                              <div className="flex items-center gap-2">
+                                <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: item.variety_color || '#6B7280' }} />
+                                <span className="text-gray-800 dark:text-gray-100 text-xs font-medium">
+                                  {item.product_name || item.name}{item.weight_formatted ? ` (${item.weight_formatted})` : ''}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="px-3 py-2 text-center text-gray-600 dark:text-gray-300 text-xs">{item.quantity}</td>
+                            <td className="px-3 py-2 text-center">
+                              {item.restocked ? (
+                                <span className="text-xs font-semibold text-green-600 dark:text-green-400">Restocked</span>
+                              ) : (
+                                <input
+                                  type="number"
+                                  min="0"
+                                  max={item.quantity}
+                                  value={qty}
+                                  onChange={(e) => {
+                                    const val = Math.max(0, Math.min(item.quantity, parseInt(e.target.value) || 0));
+                                    setVoidRestockQuantities(prev => ({ ...prev, [item.id]: val }));
+                                  }}
+                                  className="w-16 text-center px-2 py-1 text-xs rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-1 focus:ring-green-500"
+                                />
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Notes */}
+                <div>
+                  <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Reason / Notes (optional)</label>
+                  <textarea
+                    value={voidRestockNotes}
+                    onChange={(e) => setVoidRestockNotes(e.target.value)}
+                    placeholder="e.g. Items checked — 3 sacks good, 2 sacks damaged..."
+                    rows={2}
+                    className="w-full px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500 resize-none"
+                  />
+                </div>
+              </div>
+
+              {/* Footer */}
+              <div className="p-4 flex gap-3 shrink-0 border-t-2 border-primary-100 dark:border-primary-800">
+                <button
+                  onClick={skipVoidRestock}
+                  disabled={saving}
+                  className="flex-1 py-2.5 rounded-lg text-sm font-semibold border-2 border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all disabled:opacity-50"
+                >
+                  Skip (No Restock)
+                </button>
+                <button
+                  onClick={confirmVoidRestock}
+                  disabled={saving || Object.values(voidRestockQuantities).filter(q => q > 0).length === 0}
+                  className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold text-white bg-green-500 hover:bg-green-600 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                >
+                  <Package size={14} /> {saving ? 'Restocking...' : `Restock ${Object.values(voidRestockQuantities).filter(q => q > 0).length} Item(s)`}
                 </button>
               </div>
             </div>
@@ -2942,7 +3146,7 @@ const PointOfSale = () => {
       )}
 
       {/* Installment Enable Modal - Shows after customer modal closes (NOT for secretary) */}
-      {!showCustomerModal && !showInstallmentModal && !showPaymentModal && !saving && (selectedCustomerId || newCustomerName) && !isStaggered && (!installmentPlan || installmentPlan.length === 0) && user?.role !== 'secretary' && (
+      {!showCustomerModal && !showInstallmentModal && !showPaymentModal && !saving && customerConfirmed && (selectedCustomerId || newCustomerName) && !isStaggered && (!installmentPlan || installmentPlan.length === 0) && user?.role !== 'secretary' && (
         <>
           <div className="fixed inset-0 bg-black/50 z-[60]" onClick={() => {}} />
           <div className="fixed inset-0 flex items-center justify-center z-[60] p-4">

@@ -1,5 +1,5 @@
 import { AlertCircle, CheckCircle } from 'lucide-react';
-import { Button, Modal } from '../ui';
+import { Modal } from '../ui';
 
 const CreditPaymentModal = ({ amount, customerName, onSubmit, onCancel }) => {
   const handleSubmit = () => {

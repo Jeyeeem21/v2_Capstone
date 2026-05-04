@@ -60,7 +60,7 @@ class StaggeredPaymentController extends Controller
                 'id' => $sale->id,
                 'transaction_id' => $sale->transaction_id,
                 'customer' => $sale->customer,
-                'customer_name' => $sale->customer->name ?? 'Walk-in',
+                'customer_name' => ($sale->customer->name ?? null) ?: ($sale->customer->contact ?? 'Walk-in'),
                 'total' => $sale->total,
                 'amount_paid' => $sale->amount_paid,
                 'balance_remaining' => $sale->balance_remaining,

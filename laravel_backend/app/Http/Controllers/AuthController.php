@@ -743,7 +743,7 @@ class AuthController extends Controller
     public function registerSendVerification(Request $request)
     {
         $validated = $request->validate([
-            'business_name'  => 'required|string|max:255',
+            'business_name'  => 'nullable|string|max:255',
             'contact_person' => 'required|string|max:255',
             'phone'          => [
                 'required',
@@ -900,8 +900,10 @@ class AuthController extends Controller
             ], 422);
         }
 
+        $displayName = trim($cached['business_name'] ?? '') ?: $cached['contact_person'];
+
         $customer = Customer::create([
-            'name'             => $cached['business_name'],
+            'name'             => $displayName,
             'contact'          => $cached['contact_person'],
             'phone'            => $cached['phone'],
             'email'            => $email,
@@ -916,7 +918,7 @@ class AuthController extends Controller
         $lastName  = count($nameParts) > 1 ? implode(' ', array_slice($nameParts, 1)) : null;
 
         $user = User::create([
-            'name'       => $cached['business_name'],
+            'name'       => $displayName,
             'first_name' => $firstName,
             'last_name'  => $lastName,
             'email'      => $email,

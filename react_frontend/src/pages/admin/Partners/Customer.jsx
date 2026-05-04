@@ -263,7 +263,7 @@ const Customer = () => {
     try {
       const response = await apiClient.post(`/customers/${selectedItem.id}/create-account`, accountFormData);
       if (response.success) {
-        toast.success('Account Created', `Account has been created for ${selectedItem.name}`);
+        toast.success('Account Created', `Account has been created for ${selectedItem.name || selectedItem.contact}`);
         setIsAccountModalOpen(false);
         invalidateCache(CACHE_KEY);
         refetch();
@@ -359,8 +359,7 @@ const Customer = () => {
       const response = await apiClient.post('/customers', submitData);
       
       if (response.success && response.data) {
-        const customerName = formData.name;
-        // Close add modal
+        const customerName = formData.name || formData.contact;
         setIsAddModalOpen(false);
         
         toast.success('Customer Added', `${customerName} has been added successfully.`);
@@ -409,7 +408,7 @@ const Customer = () => {
       const response = await apiClient.put(`/customers/${selectedItem.id}`, submitData);
       
       if (response.success && response.data) {
-        const customerName = formData.name;
+        const customerName = formData.name || formData.contact;
         // Close modal first
         setIsEditModalOpen(false);
         
@@ -450,8 +449,7 @@ const Customer = () => {
       const response = await apiClient.delete(`/customers/${selectedItem.id}`);
       
       if (response.success) {
-        const customerName = selectedItem.name;
-        const archivedId = selectedItem.id;
+        const customerName = selectedItem.name || selectedItem.contact;        const archivedId = selectedItem.id;
         // Close modal first
         setIsDeleteModalOpen(false);
         
@@ -646,7 +644,7 @@ const Customer = () => {
   const totalOrders = customers.reduce((sum, c) => sum + c.orders, 0);
 
   const columns = useMemo(() => [
-    { header: 'Business Name', accessor: 'name' },
+    { header: 'Business Name', accessor: 'name', cell: (row) => row.name || row.contact || '—' },
     { header: 'Contact Person', accessor: 'contact' },
     { 
       header: 'Email & Phone', 
@@ -819,8 +817,8 @@ const Customer = () => {
                     <Building2 size={20} />
                   </div>
                   <div className="flex-1">
-                    <h3 className="text-base font-bold text-gray-800 dark:text-gray-100">{selectedItem.name}</h3>
-                    <p className="text-xs text-gray-600 dark:text-gray-300">Business Name</p>
+                    <h3 className="text-base font-bold text-gray-800 dark:text-gray-100">{selectedItem.name || selectedItem.contact}</h3>
+                    <p className="text-xs text-gray-600 dark:text-gray-300">{selectedItem.name ? 'Business Name' : 'Contact Person'}</p>
                   </div>
                   <StatusBadge status={selectedItem.status} />
                 </div>
@@ -1054,13 +1052,13 @@ const Customer = () => {
         )}
       </FormModal>
 
-      <ConfirmModal isOpen={isDeleteModalOpen} onClose={() => setIsDeleteModalOpen(false)} onConfirm={handleDeleteConfirm} title="Archive Customer" message={`Are you sure you want to archive "${selectedItem?.name}"? It will be moved to the archives and can be restored later.`} confirmText="Archive" variant="warning" icon={Archive} loading={saving} />
+      <ConfirmModal isOpen={isDeleteModalOpen} onClose={() => setIsDeleteModalOpen(false)} onConfirm={handleDeleteConfirm} title="Archive Customer" message={`Are you sure you want to archive "${selectedItem?.name || selectedItem?.contact}"? It will be moved to the archives and can be restored later.`} confirmText="Archive" variant="warning" icon={Archive} loading={saving} />
 
       {/* Orders Modal */}
       <Modal
         isOpen={isOrdersModalOpen}
         onClose={() => setIsOrdersModalOpen(false)}
-        title={`Orders — ${selectedItem?.name || ''}`}
+        title={`Orders — ${selectedItem?.name || selectedItem?.contact || ''}`}
         size="full"
         footer={
           <div className="flex justify-between items-center">
@@ -1290,7 +1288,7 @@ const Customer = () => {
                     Verify Email Address
                   </h3>
                   <p className="text-gray-600 dark:text-gray-300">
-                    Send a verification code to confirm <strong>{selectedItem.name}</strong>'s email
+                    Send a verification code to confirm <strong>{selectedItem.name || selectedItem.contact}</strong>'s email
                   </p>
                 </div>
 
@@ -1302,7 +1300,7 @@ const Customer = () => {
                   <div className="space-y-2 text-sm">
                     <div className="flex justify-between">
                       <span className="text-blue-700 dark:text-blue-400">Business:</span>
-                      <span className="font-semibold text-blue-800 dark:text-blue-200">{selectedItem.name}</span>
+                      <span className="font-semibold text-blue-800 dark:text-blue-200">{selectedItem.name || selectedItem.contact}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-blue-700 dark:text-blue-400">Contact:</span>
@@ -1356,7 +1354,7 @@ const Customer = () => {
                   <div className="space-y-2 text-sm">
                     <div className="flex justify-between">
                       <span className="text-blue-700 dark:text-blue-400">Business:</span>
-                      <span className="font-semibold text-blue-800 dark:text-blue-200">{selectedItem.name}</span>
+                      <span className="font-semibold text-blue-800 dark:text-blue-200">{selectedItem.name || selectedItem.contact}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-blue-700 dark:text-blue-400">Contact:</span>
@@ -1431,7 +1429,7 @@ const Customer = () => {
                     <div>
                       <h4 className="font-semibold text-green-800 dark:text-green-300 mb-1">Next Steps</h4>
                       <ol className="text-xs text-green-700 dark:text-green-400 space-y-1 list-decimal list-inside">
-                        <li>Ask {selectedItem.name} to check their email</li>
+                        <li>Ask {selectedItem.name || selectedItem.contact} to check their email</li>
                         <li>Enter the 6-digit code above to verify</li>
                         <li>Once verified, set the account password</li>
                       </ol>
@@ -1468,7 +1466,7 @@ const Customer = () => {
                     Set Account Password
                   </h3>
                   <p className="text-gray-600 dark:text-gray-300">
-                    Create login credentials for <strong>{selectedItem.name}</strong>
+                    Create login credentials for <strong>{selectedItem.name || selectedItem.contact}</strong>
                   </p>
                 </div>
 
@@ -1480,7 +1478,7 @@ const Customer = () => {
                   <div className="space-y-2 text-sm">
                     <div className="flex justify-between">
                       <span className="text-blue-700 dark:text-blue-400">Business:</span>
-                      <span className="font-semibold text-blue-800 dark:text-blue-200">{selectedItem.name}</span>
+                      <span className="font-semibold text-blue-800 dark:text-blue-200">{selectedItem.name || selectedItem.contact}</span>
                     </div>
                     <div className="flex justify-between">
                       <span className="text-blue-700 dark:text-blue-400">Contact:</span>
@@ -1593,7 +1591,7 @@ const Customer = () => {
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
                   <span className="text-blue-700 dark:text-blue-400">Name:</span>
-                  <span className="font-semibold text-blue-800 dark:text-blue-200">{selectedItem.name}</span>
+                  <span className="font-semibold text-blue-800 dark:text-blue-200">{selectedItem.name || selectedItem.contact}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-blue-700 dark:text-blue-400">Contact:</span>

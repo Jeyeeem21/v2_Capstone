@@ -284,7 +284,7 @@ const CustomerLayout = () => {
 
   const customer = {
     id: user?.id || 0,
-    name: user?.first_name && user?.last_name ? `${user.first_name} ${user.last_name}` : user?.name || 'Customer',
+    name: user?.name?.trim() || (user?.first_name && user?.last_name ? `${user.first_name} ${user.last_name}` : user?.first_name || user?.last_name || 'Customer'),
     email: user?.email || '',
   };
 

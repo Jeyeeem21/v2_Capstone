@@ -60,7 +60,7 @@ class DriverPortalController extends Controller
 
         if ($driver) {
             $driverId = $driver->id;
-            $deliveryAssignments = DeliveryAssignment::with(['customer:id,name', 'items'])
+            $deliveryAssignments = DeliveryAssignment::with(['customer:id,name,contact,email', 'items'])
                 ->where('driver_id', $driver->id)
                 ->orderBy('delivery_date', 'desc')
                 ->get();
@@ -180,11 +180,11 @@ class DriverPortalController extends Controller
                 'destination' => $s->delivery_address ?: ($s->customer?->address ?? 'N/A'),
                 'status' => $this->mapSaleStatusToDelivery($s->status),
                 'priority' => 'Normal',
-                'customer' => $s->customer?->name ?? 'Walk-in',
+                'customer' => ($s->customer?->name ?: $s->customer?->contact) ?? 'Walk-in',
                 'items_count' => $s->items->count(),
                 'total' => (float) $s->total,
                 'time' => $s->created_at->format('M d, Y'),
-                'contact_person' => $s->customer?->name ?? 'N/A',
+                'contact_person' => ($s->customer?->name ?: $s->customer?->contact) ?? 'N/A',
                 'contact_phone' => $s->customer?->phone ?? 'N/A',
             ];
         })->values();
@@ -218,7 +218,7 @@ class DriverPortalController extends Controller
 
         // 1. Delivery Assignments
         if ($driver) {
-            $assignments = DeliveryAssignment::with(['customer:id,name', 'items'])
+            $assignments = DeliveryAssignment::with(['customer:id,name,contact,email', 'items'])
                 ->where('driver_id', $driver->id)
                 ->orderBy('delivery_date', 'desc')
                 ->get();
@@ -277,20 +277,20 @@ class DriverPortalController extends Controller
                 'is_return_pickup' => $isReturnPickup,
                 'delivery_number' => $s->transaction_id,
                 'destination' => $s->delivery_address ?: ($s->customer?->address ?? 'N/A'),
-                'contact_person' => $s->customer?->name ?? 'Walk-in',
+                'contact_person' => ($s->customer?->name ?: $s->customer?->contact) ?? 'Walk-in',
                 'contact_phone' => $s->customer?->phone ?? 'N/A',
                 'delivery_date' => $isReturnPickup
                     ? ($s->return_pickup_date ?? $s->updated_at?->toDateString())
                     : $s->created_at?->toDateString(),
                 'priority' => 'Normal',
                 'status' => $this->mapSaleStatusToDelivery($s->status),
-                'notes' => $s->notes,
-                'driver_notes' => null,
+                'notes' => $this->extractAdminNotes($s->notes),
+                'driver_notes' => $this->extractDriverNotes($s->notes),
                 'proof_of_delivery' => $s->delivery_proof,
                 'picked_up_at' => null,
                 'delivered_at' => $s->status === 'delivered' || $s->status === 'completed' || $s->status === 'returned' || $s->status === 'picked_up'
                     ? $s->updated_at?->toDateTimeString() : null,
-                'customer' => $s->customer?->name ?? 'Walk-in',
+                'customer' => ($s->customer?->name ?: $s->customer?->contact) ?? 'Walk-in',
                 'items' => $s->items->map(fn($i) => [
                     'product_name' => $i->product?->product_name ?? 'Product',
                     'variety' => $i->product?->variety?->name ?? null,
@@ -333,6 +333,32 @@ class DriverPortalController extends Controller
             'cancelled', 'voided' => 'Cancelled',
             default => 'Pending',
         };
+    }
+
+    /**
+     * Extract admin/order notes (non-driver lines) from the combined notes field.
+     */
+    private function extractAdminNotes(?string $notes): ?string
+    {
+        if (!$notes) return null;
+        $lines = array_filter(array_map('trim', explode("\n", $notes)), fn($l) => $l !== '');
+        $adminLines = array_filter($lines, fn($l) =>
+            !str_starts_with($l, 'Driver:') && !str_starts_with($l, 'Driver (Pickup):')
+        );
+        return $adminLines ? implode("\n", $adminLines) : null;
+    }
+
+    /**
+     * Extract driver notes (lines prefixed with "Driver:") from the combined notes field.
+     */
+    private function extractDriverNotes(?string $notes): ?string
+    {
+        if (!$notes) return null;
+        $lines = array_filter(array_map('trim', explode("\n", $notes)), fn($l) => $l !== '');
+        $driverLines = array_filter($lines, fn($l) =>
+            str_starts_with($l, 'Driver:') || str_starts_with($l, 'Driver (Pickup):')
+        );
+        return $driverLines ? implode("\n", $driverLines) : null;
     }
 
     /**

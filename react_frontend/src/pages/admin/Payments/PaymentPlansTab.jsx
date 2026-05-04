@@ -151,7 +151,7 @@ const PaymentPlansTab = ({ activeTab, onStatsUpdate, onLoadingChange }) => {
       accessor: 'customer_name',
       cell: (row) => (
         <span className="font-medium text-gray-800 dark:text-gray-100">
-          {row.customer?.name || 'N/A'}
+          {row.customer?.name || row.customer?.contact || 'N/A'}
         </span>
       )
     },
@@ -241,7 +241,7 @@ const PaymentPlansTab = ({ activeTab, onStatsUpdate, onLoadingChange }) => {
           isOpen={showDetailsModal}
           onClose={() => setShowDetailsModal(false)}
           title="Payment Plan Details"
-          subtitle={`Sale ${selectedPlan.transaction_id || `#${selectedPlan.id}`} · ${selectedPlan.customer?.name || 'Walk-in'}`}
+          subtitle={`Sale ${selectedPlan.transaction_id || `#${selectedPlan.id}`} · ${selectedPlan.customer?.name || selectedPlan.customer?.contact || 'Walk-in'}`}
           size="lg"
         >
           <div className="space-y-4">
@@ -410,11 +410,24 @@ const PaymentPlansTab = ({ activeTab, onStatsUpdate, onLoadingChange }) => {
               onChange={e => setPayForm(p => ({ ...p, notes: e.target.value }))}
             />
           </div>
-          <div className="mt-6 flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setPayingInstallment(null)} disabled={payLoading}>Cancel</Button>
-            <Button onClick={handleRecordPayment} disabled={payLoading || !payForm.amount}>
-              {payLoading ? 'Recording...' : 'Record Payment'}
-            </Button>
+          <div className="mt-6 flex gap-3">
+            <button
+              onClick={() => setPayingInstallment(null)}
+              disabled={payLoading}
+              className="flex-1 py-2.5 rounded-lg text-sm font-semibold border-2 border-primary-200 dark:border-primary-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Back
+            </button>
+            <button
+              onClick={handleRecordPayment}
+              disabled={payLoading || !payForm.amount}
+              className={`flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold text-white disabled:opacity-50 disabled:cursor-not-allowed transition-all ${
+                payForm.payment_method === 'gcash' ? 'bg-blue-500 hover:bg-blue-600' : 'bg-green-500 hover:bg-green-600'
+              }`}
+            >
+              <CheckCircle size={14} />
+              {payLoading ? 'Recording...' : 'Confirm Payment'}
+            </button>
           </div>
         </Modal>
       )}

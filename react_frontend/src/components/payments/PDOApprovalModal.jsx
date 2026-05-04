@@ -64,7 +64,7 @@ const PDOApprovalModal = ({ installment, onClose }) => {
                     <div className="flex-1">
                       <p className="text-xs text-gray-600 dark:text-gray-300 mb-0.5">Customer</p>
                       <p className="font-semibold text-gray-800 dark:text-gray-100 text-sm">
-                        {installment.sale.customer.name}
+                        {installment.sale.customer.name || installment.sale.customer.contact}
                       </p>
                     </div>
                   </div>

@@ -21,6 +21,7 @@ const pctClass = (v) => v >= 0 ? 'text-green-600 dark:text-green-400' : 'text-re
 
 const today        = () => new Date().toISOString().slice(0, 10);
 const firstOfMonth = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-01`; };
+const firstOfYear  = () => `${new Date().getFullYear()}-01-01`;
 
 const PAY_LABELS = { cash: 'Cash', gcash: 'GCash', cod: 'COD', pay_later: 'Pay Later' };
 
@@ -298,14 +299,15 @@ const ProfitLossStatement = ({ data }) => {
 // Date range picker
 // ─────────────────────────────────────────────────────────────────────────────
 
-const PRESETS = [
+// Computed dynamically so presets always reflect the current date (not stale on month rollover)
+const getPresets = () => [
   { label: 'This Month', from: firstOfMonth(), to: today() },
   {
     label: 'Last Month',
     from: (() => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth()-1); return d.toISOString().slice(0,10); })(),
     to:   (() => { const d = new Date(); d.setDate(0); return d.toISOString().slice(0,10); })(),
   },
-  { label: 'This Year', from: `${new Date().getFullYear()}-01-01`, to: today() },
+  { label: 'This Year', from: firstOfYear(), to: today() },
 ];
 
 const DateBar = ({ dateFrom, dateTo, onChange, onRefresh, loading }) => (
@@ -326,14 +328,21 @@ const DateBar = ({ dateFrom, dateTo, onChange, onRefresh, loading }) => (
         style={{ color: 'var(--color-text-content)' }} />
     </div>
     <div className="flex gap-2 flex-wrap">
-      {PRESETS.map((p) => (
-        <button key={p.label}
-          onClick={() => { onChange('from', p.from); onChange('to', p.to); }}
-          className="px-3 py-2 text-xs font-medium border-2 border-primary-200 dark:border-primary-700 rounded-lg hover:bg-primary-100 dark:hover:bg-primary-900/30 transition-colors"
-          style={{ color: 'var(--color-text-content)' }}>
-          {p.label}
-        </button>
-      ))}
+      {getPresets().map((p) => {
+        const isActive = dateFrom === p.from && dateTo === p.to;
+        return (
+          <button key={p.label}
+            onClick={() => { onChange('from', p.from); onChange('to', p.to); }}
+            className={`px-3 py-2 text-xs font-medium border-2 rounded-lg transition-colors ${
+              isActive
+                ? 'border-button-500 bg-button-500 text-white hover:bg-button-600 hover:border-button-600'
+                : 'border-primary-200 dark:border-primary-700 hover:bg-primary-100 dark:hover:bg-primary-900/30'
+            }`}
+            style={isActive ? {} : { color: 'var(--color-text-content)' }}>
+            {p.label}
+          </button>
+        );
+      })}
     </div>
     <button onClick={onRefresh} disabled={loading}
       className="flex items-center gap-2 px-3 py-2 border-2 border-primary-200 dark:border-primary-700 hover:bg-primary-100 dark:hover:bg-primary-900/30 text-sm font-medium rounded-lg transition-colors disabled:opacity-50 ml-auto"
@@ -366,7 +375,7 @@ const Reports = () => {
   const toast = useToast();
   const { settings: bizSettings } = useBusinessSettings();
 
-  const [dateFrom, setDateFrom] = useState(firstOfMonth);
+  const [dateFrom, setDateFrom] = useState(firstOfYear);
   const [dateTo,   setDateTo]   = useState(today);
   const [activeTab, setActiveTab] = useState('pl');
 
@@ -391,7 +400,7 @@ const Reports = () => {
 
   // Initial load - fetch data (will show cached data instantly if available)
   useEffect(() => {
-    fetchReports(firstOfMonth(), today());
+    fetchReports(firstOfYear(), today());
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Background reload on date change (no loading state)
@@ -757,7 +766,7 @@ const Reports = () => {
           <div className="flex items-center gap-2 mb-4 px-4 py-3 rounded-lg bg-red-50 dark:bg-red-900/20">
             <AlertCircle size={14} className="text-red-500 flex-shrink-0" />
             <span className="text-xs text-red-700 dark:text-red-300">
-              {invData.low_stock_count} product{invData.low_stock_count > 1 ? 's are' : ' is'} at or below stock floor \u2014 consider restocking.
+              {invData.low_stock_count} product{invData.low_stock_count > 1 ? 's are' : ' is'} at or below stock floor — consider restocking.
             </span>
           </div>
         )}
@@ -791,7 +800,7 @@ const Reports = () => {
     <div>
       <PageHeader
         title="Reports"
-        description="Financial and operational reports \u2014 auto-loads for the current month. Change dates to refresh automatically."
+        description="Financial and operational reports — auto-loads for the current month. Change dates to refresh automatically."
         icon={FileText}
       />
 
@@ -819,7 +828,7 @@ const Reports = () => {
       </div>
 
       {/* Active report */}
-      <SectionCard icon={active.icon} title={active.title} onPrint={active.print} loading={false}>
+      <SectionCard icon={active.icon} title={active.title} onPrint={active.print} loading={isRefreshing}>
         {active.render()}
       </SectionCard>
     </div>

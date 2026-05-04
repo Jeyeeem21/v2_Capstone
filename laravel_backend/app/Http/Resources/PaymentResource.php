@@ -18,7 +18,7 @@ class PaymentResource extends JsonResource
             'id' => $this->id,
             'sale_id' => $this->sale_id,
             'transaction_id' => $this->sale?->transaction_id,
-            'customer_name' => $this->sale?->customer?->name ?? 'Walk-in Customer',
+            'customer_name' => ($this->sale?->customer?->name ?: $this->sale?->customer?->contact) ?? 'Walk-in Customer',
             'installment_id' => $this->installment_id,
             'installment_number' => $this->installment?->installment_number,
             'amount' => (float) $this->amount,
@@ -56,7 +56,7 @@ class PaymentResource extends JsonResource
                     'transaction_id' => $this->sale->transaction_id,
                     'customer' => $this->sale->customer ? [
                         'id' => $this->sale->customer->id,
-                        'name' => $this->sale->customer->name,
+                        'name' => $this->sale->customer->name ?: $this->sale->customer->contact,
                     ] : null,
                 ];
             }),

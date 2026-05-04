@@ -1701,6 +1701,7 @@ const Inventory = () => {
                   const sourceLabels = {
                     'processing_distribution': { label: 'Processing', color: 'bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 border-blue-200 dark:border-blue-700' },
                     'order': { label: 'Order', color: 'bg-red-100 dark:bg-red-900/30 text-red-700 dark:text-red-300 border-red-200 dark:border-red-700' },
+                    'order_voided': { label: 'Voided', color: 'bg-gray-100 dark:bg-gray-900/30 text-gray-700 dark:text-gray-400 border-gray-200 dark:border-gray-700' },
                     'order_cancelled': { label: 'Cancelled', color: 'bg-amber-100 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border-amber-200 dark:border-amber-700' },
                     'order_return': { label: 'Restocked', color: 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 border-green-200 dark:border-green-700' },
                     'return_loss': { label: 'Return Loss', color: 'bg-orange-100 dark:bg-orange-900/30 text-orange-700 dark:text-orange-400 border-orange-200 dark:border-orange-700' },
@@ -2426,6 +2427,7 @@ const Inventory = () => {
                     const sourceLabels = {
                       'processing_distribution': 'Processing',
                       'order': 'Order',
+                      'order_voided': 'Voided',
                       'order_cancelled': 'Cancelled',
                       'order_return': 'Restocked',
                       'return_loss': 'Return Loss',
@@ -2455,7 +2457,7 @@ const Inventory = () => {
                           {log.kg_amount ? parseFloat(log.kg_amount).toLocaleString() : '—'}
                         </td>
                         <td className="px-4 py-2.5 whitespace-nowrap text-center text-xs text-gray-600 dark:text-gray-300">
-                          {(log.stock_before ?? '—')} → {(log.stock_after ?? '—')}
+                          {(log.quantity_before ?? '—')} → {(log.quantity_after ?? '—')}
                         </td>
                         <td className="px-4 py-2.5 whitespace-nowrap text-xs text-gray-600 dark:text-gray-300">
                           {log.created_at ? new Date(log.created_at).toLocaleString('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true }) : '—'}

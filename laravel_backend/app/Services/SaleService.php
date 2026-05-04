@@ -27,7 +27,7 @@ class SaleService
      */
     public function getAllSales()
     {
-        return Sale::with(['customer:id,name', 'items.product.variety', 'payments'])
+        return Sale::with(['customer:id,name,contact,email', 'items.product.variety', 'payments'])
             ->orderBy('created_at', 'desc')
             ->get();
     }
@@ -55,10 +55,15 @@ class SaleService
                 Cache::forget('customers_all');
             }
 
-            // Generate transaction ID: ORD-YYYYMMDD-NNN (counter resets yearly, min 3 digits)
+            // Generate transaction ID: ORD-YYYYMMDD-NNN (based on highest existing sequence to avoid collisions)
             $today = now()->format('Ymd');
             $year = now()->format('Y');
-            $count = Sale::whereYear('created_at', $year)->count() + 1;
+            $lastTxn = Sale::whereYear('created_at', $year)
+                ->where('transaction_id', 'like', 'ORD-' . $year . '%')
+                ->orderByRaw('CAST(SUBSTRING_INDEX(transaction_id, "-", -1) AS UNSIGNED) DESC')
+                ->value('transaction_id');
+            $lastSeq = $lastTxn ? (int) substr($lastTxn, strrpos($lastTxn, '-') + 1) : 0;
+            $count = $lastSeq + 1;
             $padLength = max(3, strlen((string) $count));
             $transactionId = 'ORD-' . $today . '-' . str_pad($count, $padLength, '0', STR_PAD_LEFT);
 
@@ -506,17 +511,21 @@ class SaleService
     }
 
     /**
-     * Restock selected items from a returned order.
+     * Restock selected items from a returned or voided order.
      * Only items that haven't been restocked yet can be restocked.
+     * $notes — optional admin-provided reason, appended to all stock log entries.
      */
-    public function restockItems(int $saleId, array $items): Sale
+    public function restockItems(int $saleId, array $items, ?string $notes = null): Sale
     {
-        return DB::transaction(function () use ($saleId, $items) {
+        return DB::transaction(function () use ($saleId, $items, $notes) {
             $sale = Sale::with('items.product')->findOrFail($saleId);
 
-            if ($sale->status !== 'returned') {
-                throw new \Exception('Only returned orders can have items restocked.');
+            if (!in_array($sale->status, ['returned', 'voided'])) {
+                throw new \Exception('Only returned or voided orders can have items restocked.');
             }
+
+            $notesSuffix = $notes ? " — {$notes}" : '';
+            $context = $sale->status === 'voided' ? 'void' : 'return';
 
             // Build lookup: itemId => quantity
             $quantityMap = collect($items)->keyBy('id')->map(fn($i) => (int) $i['quantity']);
@@ -545,50 +554,45 @@ class SaleService
                     'kg_amount' => $product->weight ? $quantity * (float) $product->weight : null,
                     'source_type' => 'order_return',
                     'source_id' => $sale->id,
-                    'notes' => "Restocked from return ({$sale->transaction_id}) — {$sale->return_reason}",
+                    'notes' => "Restocked from {$context} ({$sale->transaction_id}) — {$quantity}/{$item->quantity} sacks{$notesSuffix}",
                 ]);
 
                 $item->update(['restocked' => true]);
             }
 
-            // Log return losses — items returned but not restocked (damaged/unsellable)
+            // Log items NOT restocked (damaged / skipped)
             foreach ($sale->items as $item) {
                 if ($item->restocked) {
+                    // Partial restock — log the skipped portion
                     $restockedQty = $quantityMap->has($item->id) ? min($quantityMap[$item->id], $item->quantity) : 0;
                     $lossQty = $item->quantity - $restockedQty;
                     if ($lossQty > 0) {
-                        $product = Product::find($item->product_id);
-                        $currentStock = $product ? (int) $product->stocks : 0;
+                        $currentStock = $item->product ? (int) $item->product->stocks : 0;
                         StockLog::create([
                             'product_id' => $item->product_id,
                             'type' => 'out',
                             'quantity_before' => $currentStock,
                             'quantity_change' => $lossQty,
                             'quantity_after' => $currentStock,
-                            'kg_amount' => $product && $product->weight ? $lossQty * (float) $product->weight : null,
+                            'kg_amount' => $item->product?->weight ? $lossQty * (float) $item->product->weight : null,
                             'source_type' => 'return_loss',
                             'source_id' => $sale->id,
-                            'notes' => "Damaged/unsellable from return ({$sale->transaction_id}) — {$sale->return_reason}",
+                            'notes' => "Not restocked from {$context} ({$sale->transaction_id}) — {$lossQty}/{$item->quantity} sacks not returned{$notesSuffix}",
                         ]);
                     }
-                }
-            }
-
-            // Also log items that were skipped entirely (qty set to 0 / unchecked)
-            foreach ($sale->items as $item) {
-                if (!$item->restocked && !$quantityMap->has($item->id)) {
-                    $product = Product::find($item->product_id);
-                    $currentStock = $product ? (int) $product->stocks : 0;
+                } elseif (!$quantityMap->has($item->id)) {
+                    // Entirely skipped — log full qty as not restocked
+                    $currentStock = $item->product ? (int) $item->product->stocks : 0;
                     StockLog::create([
                         'product_id' => $item->product_id,
                         'type' => 'out',
                         'quantity_before' => $currentStock,
                         'quantity_change' => $item->quantity,
                         'quantity_after' => $currentStock,
-                        'kg_amount' => $product && $product->weight ? $item->quantity * (float) $product->weight : null,
+                        'kg_amount' => $item->product?->weight ? $item->quantity * (float) $item->product->weight : null,
                         'source_type' => 'return_loss',
                         'source_id' => $sale->id,
-                        'notes' => "Damaged/unsellable from return ({$sale->transaction_id}) — {$sale->return_reason}",
+                        'notes' => "Not restocked from {$context} ({$sale->transaction_id}) — {$item->quantity}/{$item->quantity} sacks not returned{$notesSuffix}",
                     ]);
                     $item->update(['restocked' => true]); // Mark as handled
                 }
@@ -629,42 +633,40 @@ class SaleService
     }
 
     /**
-     * Void a sale — restore stock.
+     * Void a sale — no automatic stock restore.
+     * Just marks the sale as voided and tags the existing OUT stock log
+     * entries (source_type = 'order') with [Voided] so the history is clear.
+     * Restocking is done separately via restockItems() once the user decides
+     * which items (if any) are in good enough condition to return to inventory.
      */
-    public function voidSale(int $saleId, ?string $reason = null, ?string $voidedBy = null, ?string $authorizedBy = null): Sale
+    public function voidSale(int $saleId, ?string $reason = null, ?string $voidedBy = null, ?string $authorizedBy = null, ?string $note = null): Sale
     {
-        return DB::transaction(function () use ($saleId, $reason, $voidedBy, $authorizedBy) {
+        return DB::transaction(function () use ($saleId, $reason, $voidedBy, $authorizedBy, $note) {
             $sale = Sale::with('items.product')->findOrFail($saleId);
 
             if ($sale->status === 'voided') {
                 throw new \Exception('This sale is already voided.');
             }
 
-            // Restore stock for each item
-            foreach ($sale->items as $item) {
-                $product = Product::lockForUpdate()->findOrFail($item->product_id);
-                $stockBefore = (int) $product->stocks;
-                $product->stocks += $item->quantity;
-                $product->save();
+            // Change source_type from 'order' to 'order_voided' for existing OUT stock logs
+            StockLog::where('source_type', 'order')
+                ->where('source_id', $sale->id)
+                ->get()
+                ->each(function ($log) use ($sale) {
+                    $log->update([
+                        'source_type' => 'order_voided',
+                        'notes' => trim($log->notes . " [Voided]"),
+                    ]);
+                });
 
-                // Log stock return
-                StockLog::create([
-                    'product_id' => $product->product_id,
-                    'type' => 'in',
-                    'quantity_before' => $stockBefore,
-                    'quantity_change' => $item->quantity,
-                    'quantity_after' => (int) $product->stocks,
-                    'kg_amount' => $product->weight ? $item->quantity * (float) $product->weight : null,
-                    'source_type' => 'sale_void',
-                    'source_id' => $sale->id,
-                    'notes' => "Voided sale ({$sale->transaction_id})",
-                ]);
+            // Mark voided — no stock changes here
+            $combinedNotes = $reason;
+            if (!empty(trim($note ?? ''))) {
+                $combinedNotes = $combinedNotes . "\n---\nNote: " . trim($note);
             }
-
-            // Mark voided
             $sale->update([
                 'status' => 'voided',
-                'notes' => $reason,
+                'notes' => $combinedNotes,
                 'voided_by' => $voidedBy,
                 'authorized_by' => $authorizedBy,
             ]);

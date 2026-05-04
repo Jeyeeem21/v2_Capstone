@@ -39,15 +39,28 @@ class SuperAdminSeeder extends Seeder
                 'email_verified_at' => now(),
             ]
         );
+ User::updateOrCreate(
+            ['email' => 'angelicabejer07@gmail.com'],
+            [
+                'name' => 'Admin User',
+                'first_name' => 'Admin',
+                'last_name' => 'User',
+                'email' => 'angelicabejer07@gmail.com',
+                'password' => Hash::make('admin123'),
+                'role' => User::ROLE_ADMIN,
+                'status' => 'active',
+                'email_verified_at' => now(),
+            ]
+        );
 
         // Create default Staff account
         User::updateOrCreate(
-            ['email' => 'staff@kjpricemill.com'],
+            ['email' => 'angelicabejer07@gmail.com'],
             [
                 'name' => 'Staff User',
                 'first_name' => 'Staff',
                 'last_name' => 'User',
-                'email' => 'staff@kjpricemill.com',
+                'email' => 'angelicabejer07@gmail.com',
                 'password' => Hash::make('staff123'),
                 'role' => User::ROLE_STAFF,
                 'status' => 'active',

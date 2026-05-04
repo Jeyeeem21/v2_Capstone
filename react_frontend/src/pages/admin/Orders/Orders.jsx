@@ -201,6 +201,7 @@ const AdminOrders = () => {
   const [restockOrder, setRestockOrder] = useState(null);
   // { [itemId]: quantity } — only contains items to be restocked
   const [restockQuantities, setRestockQuantities] = useState({});
+  const [restockNotes, setRestockNotes] = useState('');
 
   // Set Shipping Fee state
   const [isSetShippingFeeModalOpen, setIsSetShippingFeeModalOpen] = useState(false);
@@ -782,6 +783,7 @@ const AdminOrders = () => {
       initialQtys[i.id] = i.quantity;
     });
     setRestockQuantities(initialQtys);
+    setRestockNotes('');
     setIsRestockModalOpen(true);
   }, []);
 
@@ -862,16 +864,21 @@ const AdminOrders = () => {
       // Optimistic: mark as restocked instantly before API call
       optimisticUpdate(prev => prev.map(o => o.id === restockOrder.id ? { ...o, restocked: true } : o));
 
-      const response = await apiClient.post(`/sales/${restockOrder.id}/restock`, { items });
+      const response = await apiClient.post(`/sales/${restockOrder.id}/restock`, {
+        items,
+        notes: restockNotes.trim() || null,
+      });
       if (response.success) {
         invalidateCache('/sales');
         invalidateCache('/products');
+        invalidateCache('/stock-logs');
         refetch();
         suppressNotifToasts();
         toast.success('Items Restocked', `${items.length} item(s) have been restocked.`);
         setIsRestockModalOpen(false);
         setRestockOrder(null);
         setRestockQuantities({});
+        setRestockNotes('');
       } else {
         throw response;
       }
@@ -881,7 +888,7 @@ const AdminOrders = () => {
     } finally {
       setSaving(false);
     }
-  }, [saving, restockOrder, restockQuantities, refetch, toast]);
+  }, [saving, restockOrder, restockQuantities, restockNotes, refetch, toast]);
 
   // ─── Mark as Paid ────────────────────────────────────────
 
@@ -1640,7 +1647,7 @@ const AdminOrders = () => {
   }, [selectedOrderIds.length, chartFilteredOrdersByTab]);
 
   // Hide Actions column for tabs that have no actions
-  const tabsWithNoActions = ['Cancelled', 'Voided'];
+  const tabsWithNoActions = ['Cancelled'];
   const showActions = !tabsWithNoActions.includes(activeStatusTab);
 
   const baseColumns = [
@@ -1730,11 +1737,10 @@ const AdminOrders = () => {
       const hasAnyAction = nextAction || canVoid ||
         row.raw_status === 'pending' || row.raw_status === 'processing' ||
         row.raw_status === 'delivered' || row.raw_status === 'return_requested' ||
-        row.raw_status === 'picking_up' || row.raw_status === 'picked_up' || row.raw_status === 'returned' ||
+        row.raw_status === 'picking_up' || row.raw_status === 'picked_up' ||
+        row.raw_status === 'returned' || row.raw_status === 'voided' ||
         row.payment_status === 'not_paid' ||
         row.payment_status === 'partial';
-
-      if (!hasAnyAction) return null;
 
       return (
         <div className="flex items-center gap-1">
@@ -1796,7 +1802,7 @@ const AdminOrders = () => {
               <RotateCcw size={15} />
             </button>
           )}
-          {row.raw_status === 'returned' && (row.items || []).some(i => !i.restocked) && (
+          {(row.raw_status === 'returned' || row.raw_status === 'voided') && (row.items || []).some(i => !i.restocked) && (
             <button
               onClick={() => handleOpenRestock(row)}
               disabled={saving}
@@ -1816,7 +1822,7 @@ const AdminOrders = () => {
               <CircleDollarSign size={15} />
             </button>
           )}
-          {(row.payment_status === 'not_paid' || row.payment_status === 'partial') && row.raw_status !== 'cancelled' && row.raw_status !== 'returned' && row.shipping_fee_status !== 'pending' && (
+          {(row.payment_status === 'not_paid' || row.payment_status === 'partial') && row.raw_status !== 'cancelled' && row.raw_status !== 'returned' && row.raw_status !== 'voided' && row.shipping_fee_status !== 'pending' && (
             <button
               onClick={() => handleOpenPayModal(row)}
               disabled={saving}
@@ -1963,7 +1969,7 @@ const AdminOrders = () => {
           {/* Status Tabs */}
           <div className="bg-white dark:bg-gray-700 rounded-xl border-2 border-primary-300 dark:border-primary-700 shadow-lg shadow-primary-100/50 dark:shadow-gray-900/30 mb-0 rounded-b-none border-b-0">
             <div className="px-4 pt-4 pb-0">
-              <div className="flex items-center gap-1 overflow-x-auto pb-0 scrollbar-hide">
+              <div className="flex items-center gap-1 overflow-x-auto pb-1.5">
                 {statusTabs.map(tab => {
                   const Icon = tab.icon;
                   const isActive = activeStatusTab === tab.value;
@@ -2079,7 +2085,7 @@ const AdminOrders = () => {
         size="full"
         footer={
           <div className="flex gap-3 justify-end">
-            {selectedOrder?.raw_status === 'returned' && (selectedOrder.items || []).some(i => !i.restocked) && (
+            {(selectedOrder?.raw_status === 'returned' || selectedOrder?.raw_status === 'voided') && (selectedOrder.items || []).some(i => !i.restocked) && (
               <button
                 onClick={() => { setIsViewModalOpen(false); handleOpenRestock(selectedOrder); }}
                 className="px-4 py-2 bg-green-500 hover:bg-green-600 text-white rounded-lg transition-colors flex items-center gap-2 text-sm font-medium"
@@ -3300,12 +3306,12 @@ const AdminOrders = () => {
       {/* Restock Items Modal */}
       <Modal
         isOpen={isRestockModalOpen}
-        onClose={() => { setIsRestockModalOpen(false); setRestockOrder(null); setRestockQuantities({}); }}
+        onClose={() => { setIsRestockModalOpen(false); setRestockOrder(null); setRestockQuantities({}); setRestockNotes(''); }}
         title={`Restock Items — ${restockOrder?.order_id || ''}`}
         maxWidth="md"
         footer={
           <div className="flex gap-3">
-            <button onClick={() => { setIsRestockModalOpen(false); setRestockOrder(null); setRestockQuantities({}); }} className="flex-1 py-2 rounded-lg text-sm font-semibold border border-primary-300 dark:border-primary-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-600 dark:bg-gray-700/50">Cancel</button>
+            <button onClick={() => { setIsRestockModalOpen(false); setRestockOrder(null); setRestockQuantities({}); setRestockNotes(''); }} className="flex-1 py-2 rounded-lg text-sm font-semibold border border-primary-300 dark:border-primary-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-600 dark:bg-gray-700/50">Cancel</button>
             <button
               onClick={handleConfirmRestock}
               disabled={saving || Object.values(restockQuantities).filter(q => q > 0).length === 0}
@@ -3402,6 +3408,17 @@ const AdminOrders = () => {
                   })}
                 </tbody>
               </table>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 dark:text-gray-300 mb-1">Reason / Notes (optional)</label>
+              <textarea
+                value={restockNotes}
+                onChange={(e) => setRestockNotes(e.target.value)}
+                placeholder="e.g. 3 sacks good condition, 2 sacks moldy..."
+                rows={2}
+                className="w-full px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 text-gray-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-green-500 resize-none"
+              />
             </div>
           </div>
         )}

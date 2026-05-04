@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Smartphone, Upload, X, AlertCircle } from 'lucide-react';
-import { Button, Modal } from '../ui';
+import { Smartphone, Upload, X, AlertCircle, CheckCircle } from 'lucide-react';
+import { Modal } from '../ui';
 
 const GCashPaymentModal = ({ amount, onSubmit, onCancel }) => {
   const [referenceNumber, setReferenceNumber] = useState('');
@@ -84,8 +84,18 @@ const GCashPaymentModal = ({ amount, onSubmit, onCancel }) => {
         size="md"
         footer={
           <div className="flex gap-3">
-            <Button onClick={onCancel} variant="outline" className="flex-1">Cancel</Button>
-            <Button onClick={handleSubmit} className="flex-1 bg-blue-600 hover:bg-blue-700">Submit Payment</Button>
+            <button
+              onClick={onCancel}
+              className="flex-1 py-2.5 rounded-lg text-sm font-semibold border-2 border-primary-200 dark:border-primary-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all"
+            >
+              ← Back
+            </button>
+            <button
+              onClick={handleSubmit}
+              className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold text-white bg-blue-500 hover:bg-blue-600 transition-all"
+            >
+              <CheckCircle size={14} /> Confirm Payment
+            </button>
           </div>
         }
       >

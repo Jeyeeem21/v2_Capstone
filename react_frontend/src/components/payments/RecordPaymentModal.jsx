@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { DollarSign, Smartphone, Banknote, Clock, AlertCircle } from 'lucide-react';
-import { Button, Modal } from '../ui';
+import { DollarSign, Smartphone, Banknote, Clock, AlertCircle, CheckCircle } from 'lucide-react';
+import { Modal } from '../ui';
 import GCashPaymentModal from './GCashPaymentModal';
 import PDOPaymentModal from './PDOPaymentModal';
 import CreditPaymentModal from './CreditPaymentModal';
@@ -106,16 +106,20 @@ const RecordPaymentModal = ({ saleId, balanceRemaining, customerName, onSubmit, 
       size="md"
       footer={
         <div className="flex gap-3">
-          <Button onClick={onCancel} variant="outline" className="flex-1">
-            Cancel
-          </Button>
-          <Button
+          <button
+            onClick={onCancel}
+            className="flex-1 py-2.5 rounded-lg text-sm font-semibold border-2 border-primary-200 dark:border-primary-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all"
+          >
+            ← Back
+          </button>
+          <button
             onClick={selectedMethod === 'cash' ? handleCashSubmit : () => setShowMethodModal(true)}
             disabled={!selectedMethod || !amount || parseFloat(amount) <= 0 || parseFloat(amount) > balanceRemaining}
-            className="flex-1"
+            className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold text-white disabled:opacity-50 disabled:cursor-not-allowed transition-all bg-green-500 hover:bg-green-600"
           >
-            {selectedMethod === 'cash' ? 'Record Payment' : 'Continue'}
-          </Button>
+            <CheckCircle size={14} />
+            {selectedMethod === 'cash' ? 'Confirm Payment' : 'Continue'}
+          </button>
         </div>
       }
     >

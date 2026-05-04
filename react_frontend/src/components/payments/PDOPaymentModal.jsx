@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Banknote, Upload, X, AlertCircle } from 'lucide-react';
-import { Button, Modal } from '../ui';
+import { Banknote, Upload, X, AlertCircle, CheckCircle } from 'lucide-react';
+import { Modal } from '../ui';
 
 const PDOPaymentModal = ({ amount, onSubmit, onCancel }) => {
   const [checkNumber, setCheckNumber] = useState('');
@@ -91,8 +91,18 @@ const PDOPaymentModal = ({ amount, onSubmit, onCancel }) => {
         size="md"
         footer={
           <div className="flex gap-3">
-            <Button onClick={onCancel} variant="outline" className="flex-1">Cancel</Button>
-            <Button onClick={handleSubmit} className="flex-1 bg-amber-600 hover:bg-amber-700">Submit Check</Button>
+            <button
+              onClick={onCancel}
+              className="flex-1 py-2.5 rounded-lg text-sm font-semibold border-2 border-primary-200 dark:border-primary-700 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700 transition-all"
+            >
+              ← Back
+            </button>
+            <button
+              onClick={handleSubmit}
+              className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg text-sm font-semibold text-white bg-amber-500 hover:bg-amber-600 transition-all"
+            >
+              <CheckCircle size={14} /> Confirm Payment
+            </button>
           </div>
         }
       >

@@ -149,7 +149,7 @@ class ReportController extends Controller
             // â”€â”€ Supporting detail lists â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
             // Individual completed sales
-            $salesList = Sale::with(['customer:id,name'])
+            $salesList = Sale::with(['customer:id,name,contact,email'])
                 ->whereIn('status', self::COMPLETED)
                 ->whereBetween('created_at', [$from, $to])
                 ->orderBy('created_at', 'desc')

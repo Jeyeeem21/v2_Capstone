@@ -12,25 +12,25 @@ class DriverSeeder extends Seeder
     {
         $drivers = [
             [
-                'name'               => 'Ramon Villanueva',
-                'email'              => 'ramon.villanueva@kjpricemill.com',
+                'name'               => 'Kyle Magsino',
+                'email'              => 'kylemagsino12@gmail.com',
                 'password'           => Hash::make('driver123'),
-                'role'               => User::ROLE_STAFF,
+                'role'               => User::POSITION_DRIVER,
                 'position'           => 'Driver',
                 'truck_plate_number' => 'ABC 1234',
                 'date_hired'         => '2024-01-15',
                 'status'             => 'active',
             ],
-            [
-                'name'               => 'Eduardo Mendoza',
-                'email'              => 'eduardo.mendoza@kjpricemill.com',
-                'password'           => Hash::make('driver123'),
-                'role'               => User::ROLE_STAFF,
-                'position'           => 'Driver',
-                'truck_plate_number' => 'XYZ 5678',
-                'date_hired'         => '2024-03-10',
-                'status'             => 'active',
-            ],
+            // [
+            //     'name'               => 'Eduardo Mendoza',
+            //     'email'              => 'eduardo.mendoza@kjpricemill.com',
+            //     'password'           => Hash::make('driver123'),
+            //     'role'               => User::ROLE_STAFF,
+            //     'position'           => 'Driver',
+            //     'truck_plate_number' => 'XYZ 5678',
+            //     'date_hired'         => '2024-03-10',
+            //     'status'             => 'active',
+            // ],
         ];
 
         foreach ($drivers as $driver) {

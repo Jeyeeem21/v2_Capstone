@@ -480,16 +480,6 @@ const Sales = () => {
       );
     }},
     { header: 'Amount', accessor: 'total', cell: (row) => `₱${row.total.toLocaleString()}` },
-    { header: 'Profit', accessor: 'total_profit', cell: (row) => {
-      const profit = row.total_profit || 0;
-      const hasCostData = (row.total_cost || 0) > 0;
-      if (!hasCostData) return <span className="text-xs text-gray-400">N/A</span>;
-      return (
-        <span className={`text-xs font-semibold ${profit >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
-          {profit >= 0 ? '+' : ''}₱{profit.toLocaleString()}
-        </span>
-      );
-    }},
     { header: 'Payment', accessor: 'payment', cell: (row) => (
       <div className="flex flex-col gap-0.5">
         <span className="text-xs">{row.payment}</span>
@@ -559,16 +549,15 @@ const Sales = () => {
       {loading ? (
         <SkeletonStats count={4} className="mb-6" />
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <StatsCard label="Total Revenue" value={`₱${chartFilteredDelivered.reduce((sum, s) => sum + s.total, 0).toLocaleString()}`} unit="from delivered orders" icon={DollarSign} iconBgColor="bg-gradient-to-br from-button-400 to-button-600" />
-          <StatsCard label="Total Cost" value={`₱${chartFilteredDelivered.reduce((sum, s) => sum + (s.total_cost || 0), 0).toLocaleString()}`} unit="production cost" icon={Package} iconBgColor="bg-gradient-to-br from-orange-400 to-orange-600" />
           {(() => {
             const totalProfit = chartFilteredDelivered.reduce((sum, s) => sum + (s.total_profit || 0), 0);
             const totalRevenue = chartFilteredDelivered.reduce((sum, s) => sum + s.total, 0);
             const margin = totalRevenue > 0 ? ((totalProfit / totalRevenue) * 100).toFixed(1) : 0;
             return <StatsCard label="Total Profit" value={`₱${totalProfit.toLocaleString()}`} unit={`${margin}% margin`} icon={TrendingUp} iconBgColor={totalProfit >= 0 ? "bg-gradient-to-br from-green-400 to-green-600" : "bg-gradient-to-br from-red-400 to-red-600"} />;
           })()}
-          <StatsCard label="Transactions" value={chartFilteredDelivered.length} unit="completed" icon={Receipt} iconBgColor="bg-gradient-to-br from-button-400 to-button-600" />
+          <StatsCard label="Transactions" value={chartFilteredDelivered.length} unit={`of ${chartFilteredSales.length} total · ${chartFilteredSales.length - chartFilteredDelivered.length} not delivered`} icon={Receipt} iconBgColor="bg-gradient-to-br from-button-400 to-button-600" />
           <div className="bg-white dark:bg-gray-800 rounded-2xl border-2 border-primary-200 dark:border-primary-700 p-4 flex flex-col justify-between">
             <div className="flex items-center justify-between mb-3">
               <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">Payment Status</p>
@@ -578,11 +567,11 @@ const Sales = () => {
             </div>
             <div className="flex items-center gap-4">
               <div className="flex-1 text-center p-2 rounded-xl bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800">
-                <p className="text-lg font-bold text-green-600 dark:text-green-400">{chartFilteredSales.filter(s => (s.payment_status || 'paid') === 'paid').length}</p>
+                <p className="text-lg font-bold text-green-600 dark:text-green-400">{chartFilteredDelivered.filter(s => (s.payment_status || 'paid') === 'paid').length}</p>
                 <p className="text-[10px] font-medium text-green-500 dark:text-green-500 uppercase tracking-wide">Paid</p>
               </div>
               <div className="flex-1 text-center p-2 rounded-xl bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800">
-                <p className="text-lg font-bold text-red-600 dark:text-red-400">{chartFilteredSales.filter(s => s.payment_status === 'not_paid').length}</p>
+                <p className="text-lg font-bold text-red-600 dark:text-red-400">{chartFilteredDelivered.filter(s => s.payment_status === 'not_paid').length}</p>
                 <p className="text-[10px] font-medium text-red-500 dark:text-red-500 uppercase tracking-wide">Not Paid</p>
               </div>
             </div>
@@ -699,7 +688,7 @@ const Sales = () => {
           {/* Status Tabs */}
           <div className="bg-white dark:bg-gray-700 rounded-xl border-2 border-primary-300 dark:border-primary-700 shadow-lg shadow-primary-100/50 dark:shadow-gray-900/30 mb-0 rounded-b-none border-b-0">
             <div className="px-4 pt-4 pb-0">
-              <div className="flex items-center gap-1 overflow-x-auto pb-0 scrollbar-hide">
+              <div className="flex items-center gap-1 overflow-x-auto pb-1.5">
                 {statusTabs.map(tab => {
                   const Icon = tab.icon;
                   const isActive = activeStatusTab === tab.value;
@@ -707,7 +696,7 @@ const Sales = () => {
                   return (
                     <button
                       key={tab.value}
-                      onClick={() => { setActiveStatusTab(tab.value); setStatusSubFilter(''); }}
+                      onClick={() => setActiveStatusTab(tab.value)}
                       className={`flex items-center gap-1.5 px-4 py-2.5 rounded-t-lg text-xs font-semibold transition-all whitespace-nowrap border-2 border-b-0 ${
                         isActive
                           ? `${tab.activeBg} ${tab.activeText} border-transparent shadow-md`

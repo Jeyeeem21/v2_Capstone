@@ -650,7 +650,7 @@ class SaleController extends Controller
     }
 
     /**
-     * Restock selected items from a returned order.
+     * Restock selected items from a returned or voided order.
      */
     public function restockItems(Request $request, int $id): JsonResponse
     {
@@ -659,13 +659,15 @@ class SaleController extends Controller
                 'items' => 'required|array|min:1',
                 'items.*.id' => 'required|integer|exists:sale_items,id',
                 'items.*.quantity' => 'required|integer|min:1',
+                'notes' => 'nullable|string|max:500',
             ]);
 
-            $sale = $this->saleService->restockItems($id, $validated['items']);
+            $sale = $this->saleService->restockItems($id, $validated['items'], $validated['notes'] ?? null);
 
-            $this->logAudit('UPDATE', 'Orders', "Restocked " . count($validated['items']) . " item(s) from returned order #{$sale->transaction_id}.", [
+            $this->logAudit('UPDATE', 'Orders', "Restocked " . count($validated['items']) . " item(s) from {$sale->status} order #{$sale->transaction_id}.", [
                 'sale_id' => $sale->id,
                 'items' => $validated['items'],
+                'notes' => $validated['notes'] ?? null,
             ]);
 
             // Notify admins of restocked items
@@ -674,7 +676,7 @@ class SaleController extends Controller
                 $sale,
                 'order_restocked',
                 'Items Restocked',
-                "Restocked {$itemCount} item(s) from returned order #{$sale->transaction_id}.",
+                "Restocked {$itemCount} item(s) from {$sale->status} order #{$sale->transaction_id}.",
             );
 
             return response()->json([
@@ -840,7 +842,7 @@ class SaleController extends Controller
             $voidedBy = $user->name;
             $authorizedBy = isset($authorizedUser) ? $authorizedUser->name : $user->name;
 
-            $sale = $this->saleService->voidSale($id, $request->reason, $voidedBy, $authorizedBy);
+            $sale = $this->saleService->voidSale($id, $request->reason, $voidedBy, $authorizedBy, $request->note);
 
             $this->logAudit('DELETE', 'Sales', "Voided order #{$sale->transaction_id}" . ($request->reason ? " — Reason: {$request->reason}" : ''), [
                 'sale_id' => $sale->id,

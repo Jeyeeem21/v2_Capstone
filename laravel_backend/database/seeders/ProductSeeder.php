@@ -18,9 +18,9 @@ class ProductSeeder extends Seeder
 
         $products = [
             [
-                'product_name' => 'Sinandomeng Premium',
+                'product_name' => 'KJP Sinandomeng Premium',
                 'variety_id' => $varieties['Sinandomeng'] ?? 1,
-                'price' => 850.00,
+                'price' => 0,
                 'stocks' => 100,
                 'stock_floor' => 10,
                 'unit' => '25kg',

@@ -44,7 +44,7 @@ class PaymentInstallmentResource extends JsonResource
                     'transaction_id' => $this->sale->transaction_id,
                     'customer' => $this->sale->customer ? [
                         'id' => $this->sale->customer->id,
-                        'name' => $this->sale->customer->name,
+                        'name' => $this->sale->customer->name ?: $this->sale->customer->contact,
                     ] : null,
                 ];
             }),

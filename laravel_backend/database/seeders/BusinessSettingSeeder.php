@@ -11,10 +11,10 @@ class BusinessSettingSeeder extends Seeder
     {
         $settings = [
             ['key' => 'business_name',        'value' => 'KJP Ricemill',                          'type' => 'string'],
-            ['key' => 'business_tagline',      'value' => 'Your trusted partner in quality rice processing and distribution.', 'type' => 'string'],
+            ['key' => 'business_tagline',      'value' => 'Your trusted partner in quality rice', 'type' => 'string'],
             ['key' => 'business_email',        'value' => 'jmpagaran24@gmail.com',                 'type' => 'string'],
             ['key' => 'business_phone',        'value' => '+63 917-123-4567',                      'type' => 'string'],
-            ['key' => 'business_address',      'value' => 'Calapan City, Oriental Mindoro, Philippines', 'type' => 'string'],
+            ['key' => 'business_address',      'value' => 'Cantil, Roxas, Oriental Mindoro, Philippines', 'type' => 'string'],
             ['key' => 'business_open_days',    'value' => 'Mon - Sat',                             'type' => 'string'],
             ['key' => 'business_open_time',    'value' => '07:00',                                 'type' => 'string'],
             ['key' => 'business_close_time',   'value' => '18:00',                                 'type' => 'string'],
